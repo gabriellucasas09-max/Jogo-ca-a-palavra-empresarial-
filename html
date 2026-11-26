@@ -1,0 +1,404 @@
+/**
+ * Caça-palavras Empresarial - Desafio da Administração
+ * Desenvolvido para p5.js
+ * Suporte: Mouse (Desktop) e Touch (Smartphone/iPhone)
+ */
+
+let wordsData = [
+  { word: "LIDERANÇA", meaning: "Liderança é a capacidade de orientar, motivar e influenciar pessoas para alcançar objetivos em equipe.", color: "#3B82F6" },
+  { word: "MARKETING", meaning: "Marketing é o conjunto de estratégias utilizadas para divulgar produtos ou serviços, atrair clientes e atender às necessidades do mercado.", color: "#10B981" },
+  { word: "FINANÇAS", meaning: "Finanças é a área responsável por administrar o dinheiro da empresa, controlando receitas, despesas e investimentos.", color: "#F59E0B" },
+  { word: "PLANEJAMENTO", meaning: "Planejamento é o processo de definir objetivos e organizar as ações necessárias para alcançar os resultados desejados.", color: "#8B5CF6" },
+  { word: "ESTOQUE", meaning: "Estoque é o conjunto de produtos e materiais armazenados pela empresa para utilização ou vendas.", color: "#EF4444" },
+  { word: "GESTÃO", meaning: "Gestão é o processo de organizar, administrar e acompanhar os recursos e atividades de uma empresa para alcançar seus objetivos.", color: "#06B6D4" },
+  { word: "LUCRO", meaning: "Lucro é o resultado positivo obtido quando as receitas de uma empresa são maiores que seus custos e despesas.", color: "#EC4899" },
+  { word: "VENDAS", meaning: "Vendas são as atividades relacionadas à comercialização de produtos ou serviços para os clientes.", color: "#F97316" },
+  { word: "ORGANIZAÇÃO", meaning: "Organização é a forma de estruturar tarefas, pessoas e recursos para garantir que as atividades sejam realizadas com eficiência.", color: "#6366F1" },
+  { word: "ESTRATÉGIA", meaning: "Estratégia é o conjunto de ações e decisões planejadas para alcançar objetivos e melhorar os resultados da empresa.", color: "#14B8A6" }
+];
+
+let gridSize = 15;
+let grid = [];
+let wordPositions = []; 
+let foundWords = [];
+let score = 0;
+let startTime;
+let elapsedTime = 0;
+let isGameOver = false;
+
+let startCell = null;
+let endCell = null;
+let isSelecting = false;
+
+let cellSize;
+let offsetX, offsetY;
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  initGame();
+}
+
+function initGame() {
+  grid = Array(gridSize).fill().map(() => Array(gridSize).fill(''));
+  wordPositions = [];
+  foundWords = [];
+  score = 0;
+  elapsedTime = 0;
+  isGameOver = false;
+  
+  const directions = ['H', 'V', 'D'];
+  
+  wordsData.forEach((item) => {
+    let placed = false;
+    let attempts = 0;
+
+    while (!placed && attempts < 1000) {
+      let r = floor(random(gridSize));
+      let c = floor(random(gridSize));
+      let dir = random(['H', 'V', 'D']);
+      
+      if (canPlace(item.word, r, c, dir)) {
+        placeWord(item.word, r, c, dir);
+        placed = true;
+      }
+      attempts++;
+    }
+
+    if (!placed) {
+      // Fallback: Tenta forçar a palavra em qualquer posição válida disponível
+      for (let r = 0; r < gridSize && !placed; r++) {
+        for (let c = 0; c < gridSize && !placed; c++) {
+          for (let dir of directions) {
+            if (canPlace(item.word, r, c, dir)) {
+              placeWord(item.word, r, c, dir);
+              placed = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
+      if (grid[r][c] === '') {
+        grid[r][c] = letters[floor(random(letters.length))];
+      }
+    }
+  }
+  
+  startTime = millis();
+}
+
+
+
+function canPlace(word, r, c, dir) {
+  if (dir === 'H') {
+    if (c + word.length > gridSize) return false;
+    for (let i = 0; i < word.length; i++) {
+      if (grid[r][c + i] !== '' && grid[r][c + i] !== word[i]) return false;
+    }
+  } else if (dir === 'V') {
+    if (r + word.length > gridSize) return false;
+    for (let i = 0; i < word.length; i++) {
+      if (grid[r + i][c] !== '' && grid[r + i][c] !== word[i]) return false;
+    }
+  } else if (dir === 'D') {
+    if (r + word.length > gridSize || c + word.length > gridSize) return false;
+    for (let i = 0; i < word.length; i++) {
+      if (grid[r + i][c + i] !== '' && grid[r + i][c + i] !== word[i]) return false;
+    }
+  }
+  return true;
+}
+
+function placeWord(word, r, c, dir) {
+  let coords = [];
+  for (let i = 0; i < word.length; i++) {
+    let currR = r, currC = c;
+    if (dir === 'H') currC += i;
+    else if (dir === 'V') currR += i;
+    else if (dir === 'D') { currR += i; currC += i; }
+    
+    grid[currR][currC] = word[i];
+    coords.push({ r: currR, c: currC });
+  }
+  wordPositions.push({ word: word, coords: coords });
+}
+
+function draw() {
+  background(245);
+  
+  if (!isGameOver) {
+    elapsedTime = floor((millis() - startTime) / 1000);
+  }
+
+  // Calcula dimensões da grade primeiro para que a UI saiba onde posicionar as palavras
+  cellSize = min(width, height) * 0.8 / gridSize;
+  offsetX = (width - (cellSize * gridSize)) / 2;
+  offsetY = (height - (cellSize * gridSize)) / 2 + 20;
+
+  drawUI();
+  drawGrid();
+  
+  if (isSelecting) {
+    drawSelection();
+  }
+
+  if (isGameOver) {
+    drawVictoryScreen();
+  }
+}
+
+function drawUI() {
+  fill(30);
+  textAlign(CENTER);
+  textSize(24);
+  textStyle(BOLD);
+  text("Caça-palavras Empresarial - Desafio da Administração", width / 2, 40);
+  
+  textSize(18);
+  textStyle(NORMAL);
+  text(`Pontos: ${score} | Tempo: ${elapsedTime}s`, width / 2, 70);
+  
+  textSize(14);
+  if (width < 600) textSize(10); // Ajuste para mobile evitar sobreposição
+  
+  let gridWidth = cellSize * gridSize;
+  let centerX = width / 2;
+  let startY = offsetY + (cellSize * gridSize) + 30;
+
+  wordsData.forEach((item, index) => {
+    let col = foundWords.includes(item.word) ? color(150) : color(50);
+    fill(col);
+    
+    let colIndex = index % 5;
+    let rowIndex = floor(index / 5);
+    
+    // Distribuição baseada na largura da grade para manter alinhamento
+    let xPos = offsetX + (colIndex * (gridWidth / 5)) + (gridWidth / 10);
+    let yPos = startY + rowIndex * 22;
+    
+    textAlign(CENTER);
+    text(item.word, xPos, yPos);
+  });
+  textAlign(CENTER); // Reseta para o padrão
+}
+
+function drawGrid() {
+  // Dimensões já calculadas no draw()
+
+  stroke(200);
+  textAlign(CENTER, CENTER);
+  textSize(cellSize * 0.6);
+  textStyle(BOLD);
+
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
+      let x = offsetX + c * cellSize;
+      let y = offsetY + r * cellSize;
+      
+      let cellColor = color(255);
+      wordsData.forEach(item => {
+        if (isCellPartOfWord(r, c, item)) {
+          if (foundWords.includes(item.word)) {
+            cellColor = color(item.color + "44");
+          }
+        }
+      });
+      
+      fill(cellColor);
+      rect(x, y, cellSize, cellSize);
+      
+      fill(50);
+      text(grid[r][c], x + cellSize / 2, y + cellSize / 2);
+    }
+  }
+}
+
+function isCellPartOfWord(r, c, item) {
+  let pos = wordPositions.find(p => p.word === item.word);
+  if (!pos) return false;
+  return pos.coords.some(coord => coord.r === r && coord.c === c);
+}
+
+function drawSelection() {
+  if (!startCell || !endCell) return;
+  stroke(100, 100, 255, 150);
+  strokeWeight(4);
+  let x1 = offsetX + startCell.c * cellSize + cellSize / 2;
+  let y1 = offsetY + startCell.r * cellSize + cellSize / 2;
+  let x2 = offsetX + endCell.c * cellSize + cellSize / 2;
+  let y2 = offsetY + endCell.r * cellSize + cellSize / 2;
+  line(x1, y1, x2, y2);
+  strokeWeight(1);
+}
+
+function handleInputStart() {
+  if (isGameOver) return;
+  let cell = getCellFromPos(mouseX, mouseY);
+  if (cell) {
+    startCell = cell;
+    isSelecting = true;
+  }
+}
+
+function handleInputMove() {
+  if (isSelecting) {
+    let x = mouseX;
+    let y = mouseY;
+
+    if (touches.length > 0) {
+      x = touches[0].x;
+      y = touches[0].y;
+    }
+
+    let cell = getCellFromPos(x, y);
+    if (cell) {
+      endCell = cell;
+    }
+  }
+}
+
+function handleInputEnd() {
+  if (!isSelecting) return;
+  if (startCell && endCell) {
+    checkSelection();
+  }
+  isSelecting = false;
+  startCell = null;
+  endCell = null;
+}
+
+function getCellFromPos(x, y) {
+  let c = floor((x - offsetX) / cellSize);
+  let r = floor((y - offsetY) / cellSize);
+  if (r >= 0 && r < gridSize && c >= 0 && c < gridSize) {
+    return { r, c };
+  }
+  return null;
+}
+
+function checkSelection() {
+  let selectedWord = "";
+  let r1 = startCell.r, c1 = startCell.c;
+  let r2 = endCell.r, c2 = endCell.c;
+  
+  let dr = r2 - r1;
+  let dc = c2 - c1;
+  
+  // Valida se a seleção é Horizontal, Vertical ou Diagonal Perfeita
+  if (!((dr === 0) || (dc === 0) || (abs(dr) === abs(dc)))) return;
+  
+  let stepR = dr === 0 ? 0 : dr / abs(dr);
+  let stepC = dc === 0 ? 0 : dc / abs(dc);
+  let len = max(abs(dr), abs(dc)) + 1;
+  
+  for (let i = 0; i < len; i++) {
+    selectedWord += grid[r1 + i * stepR][c1 + i * stepC];
+  }
+  
+  let reversedWord = selectedWord.split('').reverse().join('');
+  let match = wordsData.find(item => (item.word === selectedWord || item.word === reversedWord) && !foundWords.includes(item.word));
+  
+  if (match) {
+    foundWords.push(match.word);
+    score += 10;
+    showMeaning(match);
+    if (foundWords.length === wordsData.length) {
+      isGameOver = true;
+    }
+  }
+}
+
+function showMeaning(item) {
+  let div = createDiv();
+  div.id('meaning-popup');
+  div.style('position', 'absolute');
+  div.style('top', '50%');
+  div.style('left', '50%');
+  div.style('transform', 'translate(-50%, -50%)');
+  div.style('background', 'white');
+  div.style('padding', '20px');
+  div.style('border-radius', '15px');
+  div.style('box-shadow', '0 10px 25px rgba(0,0,0,0.2)');
+  div.style('z-index', '100');
+  div.style('text-align', 'center');
+  div.style('max-width', '80%');
+  div.style('border', `4px solid ${item.color}`);
+  
+  div.html(`
+    <h3 style="margin:0 0 10px 0; color:${item.color}">${item.word}</h3>
+    <p style="color:#333; font-family:sans-serif">${item.meaning}</p>
+    <button id="close-popup" style="padding:8px 20px; cursor:pointer; background:${item.color}; color:white; border:none; border-radius:5px">OK</button>
+  `);
+  
+  select('#close-popup').mousePressed(() => {
+    div.remove();
+  });
+}
+
+function drawVictoryScreen() {
+  fill(0, 0, 0, 180);
+  rect(0, 0, width, height);
+  fill(255);
+  textAlign(CENTER, CENTER);
+  textSize(40);
+  textStyle(BOLD);
+  text("Parabéns!", width / 2, height / 2 - 60);
+  textSize(22);
+  textStyle(NORMAL);
+  text(`Pontuação Final: ${score} pontos`, width / 2, height / 2);
+  text(`Tempo Total: ${elapsedTime} segundos`, width / 2, height / 2 + 30);
+  fill(59, 130, 246);
+  rectMode(CENTER);
+  rect(width / 2, height / 2 + 100, 200, 50, 10);
+  fill(255);
+  text("Jogar Novamente", width / 2, height / 2 + 100);
+  rectMode(CORNER);
+}
+
+function mousePressed() {
+  if (isGameOver) {
+    if (mouseX > width / 2 - 100 && mouseX < width / 2 + 100 && 
+        mouseY > height / 2 + 75 && mouseY < height / 2 + 125) {
+      initGame();
+    }
+    return;
+  }
+  handleInputStart();
+}
+
+function mouseDragged() {
+  handleInputMove();
+}
+
+function mouseReleased() {
+  handleInputEnd();
+}
+
+function touchStarted() {
+  // Previne scroll e comportamentos do browser para evitar a 'fuga' do grifo
+  startCell = null;
+  endCell = null;
+  handleInputStart();
+  return false;
+}
+
+function touchMoved() {
+  if (isSelecting) {
+    handleInputMove();
+  }
+  return false;
+}
+
+function touchEnded() {
+  handleInputEnd();
+  return false;
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+}
